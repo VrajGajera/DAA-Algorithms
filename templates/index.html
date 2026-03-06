@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>0/1 Knapsack Solver</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>0/1 Knapsack Solver</h1>
+            <p>Dynamic Programming Visualization</p>
+        </header>
+
+        <main>
+            <section class="input-section">
+                <h2>Input Configuration</h2>
+                {% if error %}
+                <div class="alert error">{{ error }}</div>
+                {% endif %}
+
+                <form action="/" method="POST" id="knapsackForm">
+                    <div class="form-group">
+                        <label for="capacity">Knapsack Capacity</label>
+                        <input type="number" id="capacity" name="capacity" value="{{ input_capacity if input_capacity else '' }}" required min="0" placeholder="Enter capacity">
+                    </div>
+
+                    <div class="items-container">
+                        <h3>Items</h3>
+                        <div id="items-list">
+                            {% if items %}
+                                {% for item in items %}
+                                <div class="item-row">
+                                    <span class="item-number">#{{ loop.index }}</span>
+                                    <div class="input-group">
+                                        <label>Weight</label>
+                                        <input type="number" name="weights[]" value="{{ item.weight }}" required min="0">
+                                    </div>
+                                    <div class="input-group">
+                                        <label>Value</label>
+                                        <input type="number" name="values[]" value="{{ item.value }}" required min="0">
+                                    </div>
+                                    <button type="button" class="remove-btn" onclick="removeItem(this)">×</button>
+                                </div>
+                                {% endfor %}
+                            {% else %}
+                                <div class="item-row">
+                                    <span class="item-number">#1</span>
+                                    <div class="input-group">
+                                        <label>Weight</label>
+                                        <input type="number" name="weights[]" required min="0" placeholder="0">
+                                    </div>
+                                    <div class="input-group">
+                                        <label>Value</label>
+                                        <input type="number" name="values[]" required min="0" placeholder="0">
+                                    </div>
+                                    <button type="button" class="remove-btn" onclick="removeItem(this)" style="visibility: hidden;">×</button>
+                                </div>
+                            {% endif %}
+                        </div>
+                        <button type="button" class="add-btn" onclick="addItem()">+ Add Item</button>
+                    </div>
+
+                    <div class="form-actions">
+                        <button type="submit" class="solve-btn">Solve Knapsack</button>
+                        <a href="/" class="reset-btn">Start Fresh</a>
+                    </div>
+                </form>
+            </section>
+
+            {% if result %}
+            <section class="results-section">
+                <h2>Results</h2>
+                
+                <div class="summary-card">
+                    <div class="summary-item">
+                        <span class="label">Maximum Profit</span>
+                        <span class="value highlight">{{ max_profit }}</span>
+                    </div>
+                    <div class="summary-item">
+                        <span class="label">Total Weight</span>
+                        <span class="value">{{ selected_items|sum(attribute='weight') }} / {{ capacity }}</span>
+                    </div>
+                </div>
+
+                <div class="selected-items">
+                    <h3>Selected Items</h3>
+                    {% if selected_items %}
+                    <div class="items-grid">
+                        {% for item in selected_items %}
+                        <div class="item-card">
+                            <div class="item-id">Item #{{ item.id }}</div>
+                            <div class="item-details">
+                                <span>Weight: <strong>{{ item.weight }}</strong></span>
+                                <span>Value: <strong>{{ item.value }}</strong></span>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% else %}
+                    <p>No items selected.</p>
+                    {% endif %}
+                </div>
+
+                <div class="step-visualization">
+                    <h3>Step-by-Step DP Table</h3>
+                    <div class="table-wrapper">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Item \ Capacity</th>
+                                    {% for w in range(capacity + 1) %}
+                                    <th>{{ w }}</th>
+                                    {% endfor %}
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr class="initial-row">
+                                    <td><strong>Initial (0 items)</strong></td>
+                                    {% for w in range(capacity + 1) %}
+                                    <td>0</td>
+                                    {% endfor %}
+                                </tr>
+                                {% for step in steps %}
+                                <tr>
+                                    <td>
+                                        <strong>Item {{ step.item_id }}</strong><br>
+                                        <small>(W:{{ step.weight }}, V:{{ step.value }})</small>
+                                    </td>
+                                    {% for val in step.dp_row %}
+                                    <td class="cell-val">{{ val }}</td>
+                                    {% endfor %}
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    <p class="legend"><small>Rows represent items considered. Columns represent current capacity. Cell values are max profit.</small></p>
+                </div>
+            </section>
+            {% endif %}
+        </main>
+    </div>
+
+    <script>
+        function addItem() {
+            const container = document.getElementById('items-list');
+            const rowCount = container.children.length + 1;
+            const div = document.createElement('div');
+            div.className = 'item-row';
+            div.innerHTML = `
+                <span class="item-number">#${rowCount}</span>
+                <div class="input-group">
+                    <label>Weight</label>
+                    <input type="number" name="weights[]" required min="0" placeholder="0">
+                </div>
+                <div class="input-group">
+                    <label>Value</label>
+                    <input type="number" name="values[]" required min="0" placeholder="0">
+                </div>
+                <button type="button" class="remove-btn" onclick="removeItem(this)">×</button>
+            `;
+            container.appendChild(div);
+            updateNumbers();
+        }
+
+        function removeItem(btn) {
+            const row = btn.parentElement;
+            if (document.querySelectorAll('.item-row').length > 1) {
+                row.remove();
+                updateNumbers();
+            }
+        }
+
+        function updateNumbers() {
+            const rows = document.querySelectorAll('.item-row');
+            rows.forEach((row, index) => {
+                row.querySelector('.item-number').textContent = '#' + (index + 1);
+                const btn = row.querySelector('.remove-btn');
+                btn.style.visibility = rows.length > 1 ? 'visible' : 'hidden';
+            });
+        }
+    </script>
+</body>
+</html>
